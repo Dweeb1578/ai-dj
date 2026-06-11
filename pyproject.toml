@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aidj"
+version = "0.1.0"
+description = "AI DJ: structure-aware playlist mixing"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "soundfile",
+    "librosa",
+    "pyloudnorm",
+    "soxr",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+dl = ["spotdl"]
+spotify = ["spotipy"]
+ml = ["allin1"]
+stretch = ["pyrubberband"]
+
+[project.scripts]
+aidj = "aidj.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["aidj*"]
