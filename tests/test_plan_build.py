@@ -76,3 +76,17 @@ def test_no_transition_consumes_material_before_playback_start():
         t1, t2 = plan.transitions
         play_start_mid = t1.entry_time + t1.overlap_seconds
         assert t2.exit_time - t2.overlap_seconds >= play_start_mid - 1e-6
+
+
+def test_beatless_track_does_not_crash():
+    t = analysis("a", 128, "8B")
+    beatless = TrackAnalysis(
+        path="drone", tempo=0.0, beats=[], downbeats=[],
+        sections=[Section("verse", 0, 60)], key="C major", camelot="8B",
+        energy=[0.3] * 120, duration=60.0,
+    )
+    plan = build_mix_plan([t, beatless, analysis("c", 126, "8A")],
+                          keep_order=True, vibe=None, seed=0)
+    assert len(plan.transitions) == 2
+    for tr in plan.transitions:
+        assert tr.overlap_seconds >= 0

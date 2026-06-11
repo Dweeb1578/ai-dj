@@ -80,7 +80,8 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
         style = select_style(f, prev_style, vibe, rng)
         bars = rng.choice(style.bar_choices)
         exit_t, entry_t = pick_exit(a), pick_entry(b)
-        overlap = bars * 4 * (60.0 / a.tempo)
+        spb = 60.0 / a.tempo if a.tempo > 0 else 0.5  # beatless: assume 120 BPM
+        overlap = bars * 4 * spb
         # clamp: outgoing must have unplayed material between play_start and exit,
         # incoming must have room after its entry point, and playback of b
         # must not be pushed past b's own exit point (needed by the next
