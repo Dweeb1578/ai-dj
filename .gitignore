@@ -1,0 +1,7 @@
+cache/
+library/
+out/
+__pycache__/
+*.pyc
+.venv/
+.spotipy-token-cache
