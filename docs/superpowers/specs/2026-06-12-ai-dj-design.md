@@ -175,7 +175,8 @@ new styles.
 | Pair too hostile to blend | Safe echo-out fade (always available, never ugly) |
 | Stretch needed > ±8% | Planner forbidden from beatmatched styles for that pair |
 | Crash mid-analysis | Resume from per-track cache |
-| ffmpeg/rubberband missing | Fail fast at startup with install instructions |
+| ffmpeg missing | Degrade gracefully: keep WAV output, skip MP3 export |
+| rubberband missing | Degrade gracefully: librosa time-stretch fallback (with warning) |
 
 ## 6. Testing
 

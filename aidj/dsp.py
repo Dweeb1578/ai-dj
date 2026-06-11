@@ -50,6 +50,7 @@ def lowpass_sweep(x: np.ndarray, sr: int, start_hz: float,
     """Block-wise time-varying low-pass (log-spaced cutoff ramp)."""
     if len(x) == 0:
         return x.copy()
+    blocks = max(1, min(blocks, len(x)))  # never create empty filter blocks
     from scipy.signal import sosfilt_zi
     cutoffs = np.geomspace(start_hz, end_hz, blocks)
     edges = np.linspace(0, len(x), blocks + 1, dtype=int)
