@@ -201,8 +201,13 @@ new styles.
   (API access already working) and only the analysis JSONs cross over.
 - **Risk: audio acquisition ToS** — spotdl pulls from YouTube Music;
   Zotify violates Spotify ToS. Personal use only; user's informed choice.
-- Local GPU available and proven (VoiceMOS workloads); allin1 analysis
-  also runs on CPU, just slower.
+- **Hardware constraint: this laptop is weak — no training, and heavy
+  GPU inference may be slow.** No stage in this design trains anything;
+  allin1/Demucs are pretrained, inference-only. Analysis runs on CPU
+  (slow but cached once per track); if a big playlist makes that
+  painful, the analysis stage offloads to Kaggle (API access already
+  working from VoiceMOS) and only the per-track JSONs come back. DSP
+  rendering is pure CPU numpy and fast everywhere.
 
 ## 8. Carried-over learnings from VoiceMOS
 
