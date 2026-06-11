@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 .venv/
 .spotipy-token-cache
+aidj.egg-info/
