@@ -9,13 +9,13 @@ from aidj.acquire import acquire_playlist, list_local_dir
 from aidj.analyze import analyze_track
 from aidj.plan import build_mix_plan, build_mix_plan_scored
 from aidj.render import export_mp3, render_mix
+from aidj.report import build_report, format_report, grade_pair
 
 
-def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
-            keep_order: bool = False, preview: bool = False,
-            publish: bool = False, seed: int = 0,
-            use_allin1: bool = True, mp3: bool = True,
-            cache_dir: str = "cache/analysis", candidates: int = 3) -> str:
+def _resolve_tracks(source: str, use_allin1: bool = True,
+                    cache_dir: str = "cache/analysis"):
+    """Acquire/list the source's tracks and run analysis on each.
+    Shared by run_mix and run_report."""
     if Path(source).is_dir():
         files = list_local_dir(source)
     else:
@@ -26,6 +26,15 @@ def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
     print(f"Analyzing {len(files)} tracks (cached after first run)...")
     analyses = [analyze_track(str(f), cache_dir=cache_dir,
                               use_allin1=use_allin1) for f in files]
+    return analyses
+
+
+def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
+            keep_order: bool = False, preview: bool = False,
+            publish: bool = False, seed: int = 0,
+            use_allin1: bool = True, mp3: bool = True,
+            cache_dir: str = "cache/analysis", candidates: int = 3) -> str:
+    analyses = _resolve_tracks(source, use_allin1=use_allin1, cache_dir=cache_dir)
 
     if candidates > 1:
         plan = build_mix_plan_scored(analyses, keep_order=keep_order, vibe=vibe,
@@ -33,6 +42,17 @@ def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
     else:
         plan = build_mix_plan(analyses, keep_order=keep_order, vibe=vibe,
                               seed=seed)
+
+    print("Mix plan:")
+    for n, t in enumerate(plan.transitions, start=1):
+        a = analyses[t.from_idx]
+        b = analyses[t.to_idx]
+        grade = grade_pair(a, b).grade
+        name_a = Path(a.path).stem
+        name_b = Path(b.path).stem
+        print(f"  seam {n}/{len(plan.transitions)}: {name_a} -> {name_b}  "
+              f"[{t.style}, grade {grade}]")
+
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "plan.json").write_text(json.dumps(plan.to_json(), indent=2))
@@ -59,6 +79,16 @@ def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
                   "skipping publish.")
     print(f"Done: {final}")
     return final
+
+
+def run_report(source: str, keep_order: bool = False,
+              use_allin1: bool = True,
+              cache_dir: str = "cache/analysis") -> str:
+    analyses = _resolve_tracks(source, use_allin1=use_allin1, cache_dir=cache_dir)
+    report = build_report(analyses, keep_order=keep_order)
+    text = format_report(report, analyses)
+    print(text)
+    return text
 
 
 def _spotify_ids_for(plan) -> list[str]:
@@ -92,7 +122,19 @@ def main() -> None:
     mix.add_argument("--candidates", type=int, default=3,
                      help="per-seam candidate transitions to render and "
                           "score (1 = old fast path, no scoring)")
+
+    report = sub.add_parser("report", help="mixability report for a playlist "
+                                            "or local folder (no rendering)")
+    report.add_argument("source", help="Spotify playlist URL or local folder")
+    report.add_argument("--keep-order", action="store_true")
+    report.add_argument("--no-allin1", action="store_true",
+                        help="force classical analysis (no torch needed)")
+
     a = ap.parse_args()
+    if a.cmd == "report":
+        run_report(a.source, keep_order=a.keep_order,
+                   use_allin1=not a.no_allin1)
+        return
     run_mix(a.source, out_dir=a.out, vibe=a.vibe, keep_order=a.keep_order,
             preview=a.preview, publish=a.publish, seed=a.seed,
             use_allin1=not a.no_allin1, candidates=a.candidates)
