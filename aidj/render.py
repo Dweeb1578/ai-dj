@@ -1,11 +1,13 @@
 from __future__ import annotations
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 import soxr
 
+from aidj.analyze import _file_sha1
 from aidj.dsp import (echo_tail, equal_power_crossfade, loudness_normalize,
                       lowpass_sweep, split_bands, time_stretch)
 from aidj.models import MixPlan, Transition
@@ -22,6 +24,59 @@ def _load(path: str) -> np.ndarray:
     if sr != SR:
         y = soxr.resample(y, sr, SR).astype(np.float32)
     return loudness_normalize(y, SR)
+
+
+def _edge_ramp(n: int, up_seconds: float = 0.0,
+              down_start_seconds: float = 0.0) -> np.ndarray:
+    """A (n, 1) envelope, 1.0 by default.
+
+    - If up_seconds > 0: ramps 0 -> 1 over the first up_seconds.
+    - If down_start_seconds > 0: ramps 1 -> 0 over the final
+      down_start_seconds.
+    Both may be combined; if the ramps would overlap they are clamped so
+    they meet in the middle rather than crossing.
+    """
+    env = np.ones(n, dtype=np.float32)
+    up_n = min(n, int(up_seconds * SR))
+    down_n = min(n, int(down_start_seconds * SR))
+    if up_n + down_n > n:
+        # shrink proportionally so the ramps meet but don't overlap
+        scale = n / (up_n + down_n) if (up_n + down_n) > 0 else 1.0
+        up_n = int(up_n * scale)
+        down_n = int(down_n * scale)
+    if up_n > 0:
+        env[:up_n] *= np.linspace(0.0, 1.0, up_n, dtype=np.float32)
+    if down_n > 0:
+        env[n - down_n:] *= np.linspace(1.0, 0.0, down_n, dtype=np.float32)
+    return env[:, None]
+
+
+def _edge_pulse(n: int, fade_out_seconds: float = 0.0,
+               fade_in_seconds: float = 0.0) -> np.ndarray:
+    """A (n, 1) envelope, 0.0 by default -- the inverse shape of
+    _edge_ramp. Used for material that should briefly poke in/out at the
+    edges of a blend region instead of being silent or full-volume
+    throughout.
+
+    - If fade_out_seconds > 0: ramps 1 -> 0 over the first fade_out_seconds,
+      then stays at 0.
+    - If fade_in_seconds > 0: stays at 0, then ramps 0 -> 1 over the final
+      fade_in_seconds.
+    Both may be combined; if the ramps would overlap they are clamped so
+    they meet in the middle rather than crossing.
+    """
+    env = np.zeros(n, dtype=np.float32)
+    out_n = min(n, int(fade_out_seconds * SR))
+    in_n = min(n, int(fade_in_seconds * SR))
+    if out_n + in_n > n:
+        scale = n / (out_n + in_n) if (out_n + in_n) > 0 else 1.0
+        out_n = int(out_n * scale)
+        in_n = int(in_n * scale)
+    if out_n > 0:
+        env[:out_n] = np.linspace(1.0, 0.0, out_n, dtype=np.float32)
+    if in_n > 0:
+        env[n - in_n:] = np.linspace(0.0, 1.0, in_n, dtype=np.float32)
+    return env[:, None]
 
 
 def _blend(tail: np.ndarray, head: np.ndarray, style: str) -> np.ndarray:
@@ -57,6 +112,13 @@ def render_mix(plan: MixPlan, out_path: str, preview: bool = False) -> dict:
         out.write(np.clip(chunk, -1.0, 1.0))
         written += len(chunk) / SR
 
+    sha_cache: dict[str, str] = {}
+
+    def _sha(path: str) -> str:
+        if path not in sha_cache:
+            sha_cache[path] = _file_sha1(path)
+        return sha_cache[path]
+
     try:
         idx0 = plan.order[0]
         audio = _load(plan.tracks[idx0])
@@ -83,6 +145,66 @@ def render_mix(plan: MixPlan, out_path: str, preview: bool = False) -> dict:
                 n = min(len(tail), len(head))
                 emit(tail[:n] * 0.7 + head[:n])
                 consumed = b0 + n
+            elif t.style == "acapella_in":
+                emit(audio[pos:max(pos, e)])          # A full volume through exit
+                seam = written
+                head = nxt[b0:b0 + int(ov * t.stretch_ratio) + SR]
+                head = time_stretch(head, SR, t.stretch_ratio)[:ov]
+                tail = audio[e:min(len(audio), e + ov)]   # A's outro
+                n = min(len(tail), len(head))
+                tail, head = tail[:n], head[:n]
+                try:
+                    from aidj.stems import split_vocals_cached
+                    a_start = max(pos, e)
+                    a_key = f"{_sha(plan.tracks[t.from_idx])}_{a_start}_{a_start + n}"
+                    b_key = f"{_sha(plan.tracks[t.to_idx])}_{b0}_{b0 + n}_r{t.stretch_ratio:.4f}"
+                    a_voc, a_instr = split_vocals_cached(tail, SR, cache_key=a_key)
+                    b_voc, b_instr = split_vocals_cached(head, SR, cache_key=b_key)
+                    m = min(len(a_voc), len(a_instr), len(b_voc), len(b_instr))
+                    a_voc, a_instr = a_voc[:m], a_instr[:m]
+                    b_voc, b_instr = b_voc[:m], b_instr[:m]
+                    env_a = _edge_ramp(m, down_start_seconds=1.0)   # A's instrumental fades out
+                    env_b = _edge_ramp(m, up_seconds=1.0)           # B's vocals ramp in
+                    edge = min(0.5, m / SR / 4)
+                    a_voc_env = _edge_pulse(m, fade_out_seconds=edge)    # A's vocals exit quickly
+                    b_instr_env = _edge_pulse(m, fade_in_seconds=edge)   # B's instrumental arrives quickly
+                    blended = (a_instr * env_a + b_voc * env_b
+                               + a_voc * a_voc_env + b_instr * b_instr_env)
+                except Exception:
+                    warnings.warn("stem separation failed; falling back to crossfade")
+                    blended = equal_power_crossfade(tail, head)
+                emit(blended)
+                consumed = b0 + len(blended)
+            elif t.style == "instrumental_in":
+                a_start = max(pos, e - ov)
+                emit(audio[pos:a_start])
+                seam = written
+                tail = audio[a_start:e]   # A's last bars before exit
+                head = nxt[b0:b0 + int(ov * t.stretch_ratio) + SR]
+                head = time_stretch(head, SR, t.stretch_ratio)[:ov]
+                n = min(len(tail), len(head))
+                tail, head = tail[:n], head[:n]
+                try:
+                    from aidj.stems import split_vocals_cached
+                    a_key = f"{_sha(plan.tracks[t.from_idx])}_{a_start}_{a_start + n}"
+                    b_key = f"{_sha(plan.tracks[t.to_idx])}_{b0}_{b0 + n}_r{t.stretch_ratio:.4f}"
+                    a_voc, a_instr = split_vocals_cached(tail, SR, cache_key=a_key)
+                    b_voc, b_instr = split_vocals_cached(head, SR, cache_key=b_key)
+                    m = min(len(a_voc), len(a_instr), len(b_voc), len(b_instr))
+                    a_voc, a_instr = a_voc[:m], a_instr[:m]
+                    b_voc, b_instr = b_voc[:m], b_instr[:m]
+                    env_a = _edge_ramp(m, down_start_seconds=1.0)   # A's vocals fade out
+                    env_b = _edge_ramp(m, up_seconds=1.0)           # B's instrumental ramps in
+                    edge = min(0.5, m / SR / 4)
+                    a_instr_env = _edge_pulse(m, fade_out_seconds=edge)  # A's instrumental exits quickly
+                    b_voc_env = _edge_pulse(m, fade_in_seconds=edge)     # B's vocals arrive quickly
+                    blended = (a_voc * env_a + b_instr * env_b
+                               + a_instr * a_instr_env + b_voc * b_voc_env)
+                except Exception:
+                    warnings.warn("stem separation failed; falling back to crossfade")
+                    blended = equal_power_crossfade(tail, head)
+                emit(blended)
+                consumed = b0 + len(blended)
             else:
                 emit(audio[pos:max(pos, e)])          # A full volume through exit
                 seam = written

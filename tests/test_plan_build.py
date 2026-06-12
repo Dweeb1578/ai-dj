@@ -86,6 +86,28 @@ def test_no_transition_consumes_material_before_playback_start():
         assert t2.exit_time >= play_start_mid - 1e-6
 
 
+def test_acapella_and_instrumental_in_geometry():
+    a = analysis("a", 128, "8B")     # chorus ends well before duration
+    b = analysis("b", 126, "8A")     # camelot_dist <= 1, bpm_ok -> both new styles enabled
+
+    seen = set()
+    for seed in range(16):
+        plan = build_mix_plan([a, b], keep_order=True, vibe=None, seed=seed)
+        t = plan.transitions[0]
+        seen.add(t.style)
+        if t.style == "acapella_in":
+            # post-exit blend: A's outro material must exist within A's duration
+            assert t.exit_time + t.overlap_seconds <= a.duration + 1e-6
+        elif t.style == "instrumental_in":
+            # pre-exit overlap: region [exit-ov, exit] must lie within A,
+            # and B's entry must be non-negative
+            assert t.exit_time - t.overlap_seconds >= -1e-6
+            assert t.entry_time >= 0
+
+    assert "acapella_in" in seen or "instrumental_in" in seen, \
+        "neither new style was exercised across seeds"
+
+
 def test_beatless_track_does_not_crash():
     t = analysis("a", 128, "8B")
     beatless = TrackAnalysis(
@@ -108,7 +130,7 @@ def test_blend_overlaps_outro_with_intro():
     for seed in range(11):
         plan = build_mix_plan([a, b], keep_order=True, vibe="chill", seed=seed)
         t = plan.transitions[0]
-        if t.style in CUT_STYLES:
+        if t.style in CUT_STYLES or t.style == "instrumental_in":
             continue
         exercised_blend = True
         # B starts inside its intro and its body lands at blend end

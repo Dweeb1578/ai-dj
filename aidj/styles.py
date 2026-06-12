@@ -28,6 +28,8 @@ STYLES: dict[str, Style] = {
     "echo_out":     Style("echo_out", beatmatched=False, bar_choices=(2,)),
     "slam_cut":     Style("slam_cut", beatmatched=False, bar_choices=(0,)),
     "ambient_fade": Style("ambient_fade", beatmatched=False, bar_choices=(8, 16)),
+    "acapella_in":     Style("acapella_in", beatmatched=True, bar_choices=(8, 16)),
+    "instrumental_in": Style("instrumental_in", beatmatched=True, bar_choices=(8, 16)),
 }
 
 HIGH, LOW = 0.6, 0.35
@@ -37,6 +39,8 @@ def _weights(f: PairFeatures, vibe: str | None) -> dict[str, float]:
     w: dict[str, float] = {"echo_out": 0.5}  # always-available safe fallback
     if f.bpm_ok and f.camelot_dist <= 1:
         w["bass_swap"] = 3.0
+        w["acapella_in"] = 4.0
+        w["instrumental_in"] = 4.0
     if f.bpm_ok:
         w["filter_sweep"] = 2.0
     if not f.bpm_ok:
@@ -46,11 +50,13 @@ def _weights(f: PairFeatures, vibe: str | None) -> dict[str, float]:
     if f.energy_out <= LOW and f.energy_in <= LOW:
         w["ambient_fade"] = 2.0
     if vibe == "chill":
-        for k, m in (("bass_swap", 1.5), ("ambient_fade", 1.5), ("slam_cut", 0.5)):
+        for k, m in (("bass_swap", 1.5), ("ambient_fade", 1.5), ("slam_cut", 0.5),
+                     ("instrumental_in", 1.25)):
             if k in w:
                 w[k] *= m
     elif vibe == "party":
-        for k, m in (("slam_cut", 1.5), ("filter_sweep", 1.5), ("ambient_fade", 0.5)):
+        for k, m in (("slam_cut", 1.5), ("filter_sweep", 1.5), ("ambient_fade", 0.5),
+                     ("acapella_in", 1.25)):
             if k in w:
                 w[k] *= m
     return w

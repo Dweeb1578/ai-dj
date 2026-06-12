@@ -89,6 +89,16 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
             # echo region must exist in A before exit, and play_start must precede it
             overlap = min(overlap, max(0.0, exit_t - play_start),
                           max(0.0, b.duration - entry_t - 1.0))
+        elif style.name == "instrumental_in":
+            # Pre-exit overlap: B's instrumental slides in under A's last
+            # bars (before exit_t), so B's vocals/body arrive exactly at
+            # exit_t. Region is A's [exit_t-ov, exit_t] x B's [entry, entry+ov].
+            overlap = bars * 4 * spb
+            # the pre-exit region must exist in A after play_start
+            overlap = min(overlap, max(0.0, exit_t - play_start),
+                          max(0.0, b.duration - 1.0))
+            overlap = max(0.0, overlap)
+            entry_t = max(0.0, body_start - overlap)
         else:
             # Blend A's outro (material after exit_t) under B's intro (material
             # before body_start), so B's body lands right as the blend ends.
