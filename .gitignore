@@ -7,3 +7,7 @@ __pycache__/
 .spotipy-token-cache
 aidj.egg-info/
 tools/
+kaggle_out*/
+out_listen1_log.txt
+ml_install_log.txt
+predict_dev_log.txt
