@@ -1,0 +1,25 @@
+Processing query:                                                              
+https://open.spotify.com/playlist/1NCaFZ2BCG7MvgioaPfO7L?si=05c68f79b8cb4618   
+Found 7 songs in My Playlist #9 (Playlist)                                     
+Downloaded "Malcolm Todd - Gun To My Head":                                    
+https://music.youtube.com/watch?v=LNngz22JoaI                                  
+Downloaded "Malcolm Todd - I Saw Your Face":                                   
+https://music.youtube.com/watch?v=g1cc2dFDXVc                                  
+Downloaded "Malcolm Todd - Do That Again":                                     
+https://music.youtube.com/watch?v=cT5-YsOrsLM                                  
+Some YouTube downloads require Deno. Run spotdl --download-deno or install Deno
+system-wide.                                                                   
+AudioProviderError: YT-DLP download error -                                    
+https://www.youtube.com/watch?v=Egx0AXIIChA                                    
+Downloaded "Malcolm Todd - X's & O's":                                         
+https://music.youtube.com/watch?v=BzIxRC2bX1o                                  
+Downloaded "Tame Impala - New Person, Same Old Mistakes":                      
+https://music.youtube.com/watch?v=tEXYfT_G0W0                                  
+Downloaded "Tame Impala - Let It Happen":                                      
+https://music.youtube.com/watch?v=NMRhx71bGo4                                  
+
+D:\Projects\ai-dj\aidj\dsp.py:82: UserWarning: pyrubberband unavailable; using librosa fallback
+  warnings.warn("pyrubberband unavailable; using librosa fallback")
+Analyzing 6 tracks (cached after first run)...
+Rendering...
+Done: out\listen1\mix.mp3

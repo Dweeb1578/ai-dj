@@ -30,9 +30,9 @@ def test_render_duration_and_cues(tmp_path):
     out = str(tmp_path / "mix.wav")
     cues = render_mix(two_track_plan(a, b), out_path=out, preview=False)
     info = sf.info(out)
-    # expected: A 0->24 (last 4 overlapped) + B 2->30 minus its overlapped 4
-    # = 24 + (28 - 4) = 48 s
-    assert abs(info.frames / SR - 48.0) < 1.5
+    # A plays full volume 0->24, then blends its outro A[24:28] with B[2:6]
+    # (4 s), then B continues 6->30. Total = 24 + 4 + 24 = 52 s.
+    assert abs(info.frames / SR - 52.0) < 1.5
     assert len(cues["tracks"]) == 2
     assert cues["tracks"][1]["mix_start"] < cues["tracks"][0]["mix_end"]
 

@@ -9,6 +9,7 @@ from aidj.styles import PairFeatures, select_style
 BARS_PER_PHRASE = 8
 _EXIT_LABELS = ("chorus", "drop")
 _EPS = 0.05  # seconds of tolerance when comparing times
+CUT_STYLES = {"slam_cut", "echo_out"}
 
 
 def phrase_boundaries(downbeats: list[float],
@@ -79,17 +80,29 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
         )
         style = select_style(f, prev_style, vibe, rng)
         bars = rng.choice(style.bar_choices)
-        exit_t, entry_t = pick_exit(a), pick_entry(b)
+        exit_t = pick_exit(a)
+        body_start = pick_entry(b)   # B's post-intro downbeat
         spb = 60.0 / a.tempo if a.tempo > 0 else 0.5  # beatless: assume 120 BPM
-        overlap = bars * 4 * spb
-        # clamp: outgoing must have unplayed material between play_start and exit,
-        # incoming must have room after its entry point, and playback of b
-        # must not be pushed past b's own exit point (needed by the next
-        # transition's clamp)
-        overlap = min(overlap,
-                      max(0.0, exit_t - play_start),
-                      max(0.0, b.duration - entry_t - 1.0),
-                      max(0.0, pick_exit(b) - entry_t))
+        if style.name in CUT_STYLES:
+            entry_t = body_start
+            overlap = bars * 4 * spb
+            # echo region must exist in A before exit, and play_start must precede it
+            overlap = min(overlap, max(0.0, exit_t - play_start),
+                          max(0.0, b.duration - entry_t - 1.0))
+        else:
+            # Blend A's outro (material after exit_t) under B's intro (material
+            # before body_start), so B's body lands right as the blend ends.
+            outro_avail = max(0.0, a.duration - exit_t)
+            intro_avail = body_start
+            min_blend = 4 * spb  # never below 4 beats
+            overlap = bars * 4 * spb
+            overlap = min(overlap, outro_avail, max(intro_avail, min_blend),
+                          max(0.0, b.duration - 1.0))
+            overlap = max(0.0, overlap)
+            entry_t = max(0.0, body_start - overlap)
+        # safety: B's playback must not start past B's own exit point
+        overlap = min(overlap, max(0.0, pick_exit(b) - entry_t))
+        play_start_next = entry_t + overlap   # where track b's playback effectively begins
         ratio = 1.0
         if style.beatmatched and f.bpm_ok:
             ratio = stretch_ratio(a.tempo, b.tempo)
@@ -100,5 +113,5 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
             overlap_seconds=overlap, stretch_ratio=ratio,
         ))
         prev_style = style.name
-        play_start = entry_t + overlap   # where track b's playback effectively begins
+        play_start = play_start_next
     return plan

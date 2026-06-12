@@ -84,11 +84,12 @@ def render_mix(plan: MixPlan, out_path: str, preview: bool = False) -> dict:
                 emit(tail[:n] * 0.7 + head[:n])
                 consumed = b0 + n
             else:
-                emit(audio[pos:max(pos, e - ov)])
+                emit(audio[pos:max(pos, e)])          # A full volume through exit
                 seam = written
                 head = nxt[b0:b0 + int(ov * t.stretch_ratio) + SR]
                 head = time_stretch(head, SR, t.stretch_ratio)[:ov]
-                blended = _blend(audio[max(pos, e - ov):e], head, t.style)
+                tail = audio[e:min(len(audio), e + ov)]   # A's outro
+                blended = _blend(tail, head, t.style)
                 emit(blended)
                 consumed = b0 + len(blended)
 

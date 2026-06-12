@@ -18,12 +18,16 @@ class PairFeatures:
     energy_in: float    # incoming head seam energy 0..1
 
 
+# bar_choices for blend styles (bass_swap, filter_sweep, ambient_fade) are
+# capped at 16 bars: with beat-grids that aren't neural-quality, long unsynced
+# overlaps over A's outro / B's intro turn to mush. echo_out/slam_cut are cuts
+# and unaffected.
 STYLES: dict[str, Style] = {
-    "bass_swap":    Style("bass_swap", beatmatched=True,  bar_choices=(16, 24, 32)),
+    "bass_swap":    Style("bass_swap", beatmatched=True,  bar_choices=(8, 16)),
     "filter_sweep": Style("filter_sweep", beatmatched=True, bar_choices=(8, 16)),
     "echo_out":     Style("echo_out", beatmatched=False, bar_choices=(2,)),
     "slam_cut":     Style("slam_cut", beatmatched=False, bar_choices=(0,)),
-    "ambient_fade": Style("ambient_fade", beatmatched=False, bar_choices=(16, 32)),
+    "ambient_fade": Style("ambient_fade", beatmatched=False, bar_choices=(8, 16)),
 }
 
 HIGH, LOW = 0.6, 0.35

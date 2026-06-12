@@ -44,10 +44,13 @@ class Transition:
     from_idx: int          # index into MixPlan.tracks
     to_idx: int
     style: str             # see styles.py STYLES
-    exit_time: float       # seconds in outgoing track where it ends
-    entry_time: float      # seconds in incoming track where it starts
+    exit_time: float       # seconds in outgoing track where A's full-volume playback ends
+    entry_time: float      # seconds in incoming track where playback starts
+                            # (inside B's intro for blend styles; B's body start
+                            # for cut styles)
     length_bars: int
-    overlap_seconds: float # 0 for slam cuts
+    overlap_seconds: float # blend region after exit_time (blend styles) /
+                            # echo region before exit (echo_out) / 0 (slam_cut)
     stretch_ratio: float   # applied to incoming head; 1.0 = none
 
 
