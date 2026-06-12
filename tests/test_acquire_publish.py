@@ -19,8 +19,21 @@ def test_acquire_invokes_spotdl_and_lists_results(tmp_path):
     with patch("aidj.acquire.subprocess.run", side_effect=fake_run) as m:
         files = acquire_playlist("https://open.spotify.com/playlist/xyz",
                                  out_dir=str(tmp_path))
-    assert m.called and "spotdl" in m.call_args[0][0][0]
+    cmd = m.call_args[0][0]
+    assert "spotdl" in cmd                 # invoked as `<python> -m spotdl ...`
+    assert cmd[0].endswith(("python.exe", "python", "python3"))
     assert [f.name for f in files] == ["song.mp3"]
+
+
+def test_acquire_missing_spotdl_raises_runtime_error(tmp_path):
+    fail = MagicMock(returncode=1)
+    with patch("aidj.acquire.subprocess.run", return_value=fail):
+        try:
+            acquire_playlist("https://open.spotify.com/playlist/xyz",
+                             out_dir=str(tmp_path))
+            assert False, "expected RuntimeError"
+        except RuntimeError as e:
+            assert "spotdl" in str(e)
 
 
 def test_publish_creates_playlist_in_order():
