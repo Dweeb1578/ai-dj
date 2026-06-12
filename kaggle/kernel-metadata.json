@@ -1,0 +1,13 @@
+{
+  "id": "dweeby/aidj-allin1-analyze",
+  "title": "aidj allin1 analyze",
+  "code_file": "allin1-analyze.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": ["dweeby/aidj-tracks"],
+  "competition_sources": [],
+  "kernel_sources": []
+}
