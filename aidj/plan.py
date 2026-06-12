@@ -1,8 +1,8 @@
 from __future__ import annotations
 import random
 
-from aidj.compat import (bpm_compatible, camelot_distance, pair_score,
-                         stretch_ratio, STRETCH_CAP)
+from aidj.compat import (bpm_compatible, bpm_ratio, camelot_distance, pair_score,
+                         stretch_ratio, STRETCH_CAP, STEM_STRETCH_CAP)
 from aidj.models import MixPlan, Transition, TrackAnalysis
 from aidj.styles import PairFeatures, select_style
 
@@ -77,6 +77,7 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
             camelot_dist=camelot_distance(a.camelot, b.camelot),
             energy_out=a.seam_energy_tail(),
             energy_in=b.seam_energy_head(),
+            bpm_stretch=bpm_ratio(a.tempo, b.tempo),
         )
         style = select_style(f, prev_style, vibe, rng)
         bars = rng.choice(style.bar_choices)
@@ -114,7 +115,10 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
         overlap = min(overlap, max(0.0, pick_exit(b) - entry_t))
         play_start_next = entry_t + overlap   # where track b's playback effectively begins
         ratio = 1.0
-        if style.beatmatched and f.bpm_ok:
+        if style.name in ("acapella_in", "instrumental_in") and f.bpm_stretch <= 1.25:
+            ratio = stretch_ratio(a.tempo, b.tempo)
+            ratio = max(1.0 / STEM_STRETCH_CAP, min(STEM_STRETCH_CAP, ratio))
+        elif style.beatmatched and f.bpm_ok:
             ratio = stretch_ratio(a.tempo, b.tempo)
             ratio = max(1.0 / STRETCH_CAP, min(STRETCH_CAP, ratio))
         plan.transitions.append(Transition(

@@ -15,6 +15,7 @@ _CAMELOT = {
 }
 
 STRETCH_CAP = 1.08  # spec: ±8 %
+STEM_STRETCH_CAP = 1.25  # stem styles (vocal-dominant): mashup-grade stretch
 
 
 def key_to_camelot(key: str) -> str:

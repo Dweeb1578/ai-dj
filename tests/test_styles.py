@@ -3,7 +3,8 @@ from aidj.styles import select_style, STYLES, PairFeatures
 
 
 def feats(**kw):
-    base = dict(bpm_ok=True, camelot_dist=0, energy_out=0.6, energy_in=0.6)
+    base = dict(bpm_ok=True, camelot_dist=0, energy_out=0.6, energy_in=0.6,
+                 bpm_stretch=1.0)
     base.update(kw)
     return PairFeatures(**base)
 
@@ -20,9 +21,34 @@ def test_compatible_pair_prefers_bass_swap():
 
 
 def test_clashing_bpm_never_beatmatched():
+    # hard-clash: bpm_ok=False AND bpm_stretch beyond the stem cap -> no
+    # beatmatched style is ever chosen.
     for s in range(20):
-        st = select_style(feats(bpm_ok=False), None, None, random.Random(s))
+        st = select_style(feats(bpm_ok=False, bpm_stretch=1.4), None, None,
+                          random.Random(s))
         assert st.beatmatched is False
+
+
+def test_clashing_bpm_but_stem_eligible_can_beatmatch():
+    # bpm_ok=False with the default bpm_stretch=1.0 is stem-eligible: the
+    # stem styles (acapella_in/instrumental_in) are legitimately allowed.
+    picks = {select_style(feats(bpm_ok=False), None, None, random.Random(s)).name
+             for s in range(20)}
+    assert picks & {"acapella_in", "instrumental_in"}
+
+
+def test_loose_stretch_and_key_can_select_stem_styles():
+    # bpm_stretch=1.18 (within stem cap), camelot_dist=2 (within 3), bpm_ok=False
+    f = feats(bpm_ok=False, bpm_stretch=1.18, camelot_dist=2)
+    picks = {select_style(f, None, None, random.Random(s)).name for s in range(30)}
+    assert picks & {"acapella_in", "instrumental_in"}
+
+
+def test_excessive_stretch_excludes_stem_styles():
+    # bpm_stretch=1.4 is beyond the stem cap regardless of key distance
+    f = feats(bpm_ok=False, bpm_stretch=1.4, camelot_dist=1)
+    picks = {select_style(f, None, None, random.Random(s)).name for s in range(30)}
+    assert not (picks & {"acapella_in", "instrumental_in"})
 
 
 def test_high_energy_clash_can_slam():

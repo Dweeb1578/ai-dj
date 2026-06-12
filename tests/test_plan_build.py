@@ -104,6 +104,9 @@ def test_acapella_and_instrumental_in_geometry():
             assert t.exit_time - t.overlap_seconds >= -1e-6
             assert t.entry_time >= 0
 
+        if t.style in ("acapella_in", "instrumental_in"):
+            assert 1.0 / 1.25 <= t.stretch_ratio <= 1.25
+
     assert "acapella_in" in seen or "instrumental_in" in seen, \
         "neither new style was exercised across seeds"
 

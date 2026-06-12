@@ -16,6 +16,7 @@ class PairFeatures:
     camelot_dist: int
     energy_out: float   # outgoing tail seam energy 0..1
     energy_in: float    # incoming head seam energy 0..1
+    bpm_stretch: float = 1.0  # half/double-aware bpm ratio (>=1) between the pair
 
 
 # bar_choices for blend styles (bass_swap, filter_sweep, ambient_fade) are
@@ -39,6 +40,7 @@ def _weights(f: PairFeatures, vibe: str | None) -> dict[str, float]:
     w: dict[str, float] = {"echo_out": 0.5}  # always-available safe fallback
     if f.bpm_ok and f.camelot_dist <= 1:
         w["bass_swap"] = 3.0
+    if f.bpm_stretch <= 1.25 and f.camelot_dist <= 3:
         w["acapella_in"] = 4.0
         w["instrumental_in"] = 4.0
     if f.bpm_ok:
