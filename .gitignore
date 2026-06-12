@@ -6,3 +6,4 @@ __pycache__/
 .venv/
 .spotipy-token-cache
 aidj.egg-info/
+tools/

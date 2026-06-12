@@ -76,6 +76,14 @@ def time_stretch(x: np.ndarray, sr: int, ratio: float) -> np.ndarray:
     if abs(ratio - 1.0) < 1e-4:
         return x
     try:
+        # rubberband.exe ships in the venv's Scripts dir, which is only on
+        # PATH when the venv is activated; pyrubberband finds it via PATH
+        import os
+        import sys
+        from pathlib import Path
+        scripts = str(Path(sys.executable).parent)
+        if scripts not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = scripts + os.pathsep + os.environ["PATH"]
         import pyrubberband
         return pyrubberband.time_stretch(x, sr, ratio).astype(np.float32)
     except Exception:
