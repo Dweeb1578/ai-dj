@@ -40,16 +40,25 @@ Phase A1 complete + major post-listen iteration. Suite: 64 passed, 1 deselected
   (file-auth 403s; HANDOFF of VoiceMOS documents the same).
 
 ### Current best mix
-`out\fullmix5\mix.mp3` (seed 4): 1 acapella_in (X's & O's → I Saw Your Face),
-rest ambient_fade/echo_outs — classical tempo errors still gate most pairs.
-Neural tempos should unlock stem styles + bass_swap broadly.
+`out\fullmix_neural\mix.mp3` (seed 4, --candidates 3): madmom neural
+analyses (Kaggle kernel v4 — madmom-only; allin1/NATTEN unbuildable, SSL +
+wheel-matrix dead ends) fixed the half-time tempo error (New Person 152→75.9)
+and gave true downbeat grids. Plan: instrumental_in 16 bars, slam_cut,
+acapella_in 8 bars, 2 echo_outs. A2 candidate scoring shipped
+(aidj/score.py, build_mix_plan_scored, --candidates N, default 3).
+
+### Objective comparison vs Spotify-style baseline (2026-06-12)
+`scripts/compare_vs_baseline.py` renders the same tracks/order with
+structure-blind fixed 12 s crossfades (Spotify-automix-style) and scores
+both mixes' seams: aidj wins 3/3 raters on seam-average (loudness
+smoothness -11.5 vs -12.3, spectral continuity -5.6 vs -9.3, beat
+alignment 0.35 vs 0.28). Caveat: raters are the same ones the candidate
+scorer optimizes (selection circularity); subjective verdict = user's ears.
 
 ### Next levers (in order)
-1. Neural analyses land → re-render → user listen (the real eval vs Spotify).
-2. Key detection is still ours (K-S chroma) — if camelot still misgates after
-   neural tempi, consider beat-synced chroma or essentia key.
-3. A2 candidate-transition auto-scoring (generate 2-3 plans/seam, rank with
-   objective raters — spectral continuity, beat alignment, loudness smoothness).
-4. Phase B live player.
+1. User seam-by-seam verdict on fullmix_neural (the real eval vs Spotify).
+2. Key detection is still ours (K-S chroma) — if camelot still misgates,
+   consider beat-synced chroma or essentia key.
+3. Phase B live player.
 
 Constraints: weak laptop — no local training; heavy inference → Kaggle.
