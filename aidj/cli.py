@@ -7,7 +7,7 @@ from pathlib import Path
 
 from aidj.acquire import acquire_playlist, list_local_dir
 from aidj.analyze import analyze_track
-from aidj.plan import build_mix_plan
+from aidj.plan import build_mix_plan, build_mix_plan_scored
 from aidj.render import export_mp3, render_mix
 
 
@@ -15,7 +15,7 @@ def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
             keep_order: bool = False, preview: bool = False,
             publish: bool = False, seed: int = 0,
             use_allin1: bool = True, mp3: bool = True,
-            cache_dir: str = "cache/analysis") -> str:
+            cache_dir: str = "cache/analysis", candidates: int = 3) -> str:
     if Path(source).is_dir():
         files = list_local_dir(source)
     else:
@@ -27,8 +27,12 @@ def run_mix(source: str, out_dir: str = "out", vibe: str | None = None,
     analyses = [analyze_track(str(f), cache_dir=cache_dir,
                               use_allin1=use_allin1) for f in files]
 
-    plan = build_mix_plan(analyses, keep_order=keep_order, vibe=vibe,
-                          seed=seed)
+    if candidates > 1:
+        plan = build_mix_plan_scored(analyses, keep_order=keep_order, vibe=vibe,
+                                     seed=seed, candidates=candidates)
+    else:
+        plan = build_mix_plan(analyses, keep_order=keep_order, vibe=vibe,
+                              seed=seed)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "plan.json").write_text(json.dumps(plan.to_json(), indent=2))
@@ -85,10 +89,13 @@ def main() -> None:
     mix.add_argument("--no-allin1", action="store_true",
                      help="force classical analysis (no torch needed)")
     mix.add_argument("--out", default="out")
+    mix.add_argument("--candidates", type=int, default=3,
+                     help="per-seam candidate transitions to render and "
+                          "score (1 = old fast path, no scoring)")
     a = ap.parse_args()
     run_mix(a.source, out_dir=a.out, vibe=a.vibe, keep_order=a.keep_order,
             preview=a.preview, publish=a.publish, seed=a.seed,
-            use_allin1=not a.no_allin1)
+            use_allin1=not a.no_allin1, candidates=a.candidates)
 
 
 if __name__ == "__main__":

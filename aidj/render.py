@@ -98,6 +98,55 @@ def _blend(tail: np.ndarray, head: np.ndarray, style: str) -> np.ndarray:
     raise ValueError(f"style {style} does not use an overlap blend")
 
 
+CONTEXT_SECONDS = 2.0  # ±context added around the overlap region for scoring
+
+
+def render_transition_region(audio_a: np.ndarray, audio_b: np.ndarray,
+                              t: Transition, sr: int = SR) -> np.ndarray:
+    """Render ~the overlap region for transition `t` plus up to
+    CONTEXT_SECONDS of A-only audio before it and B-only audio after it, for
+    scoring purposes. Does NOT touch disk and does NOT use stem separation:
+    stem styles (acapella_in/instrumental_in) fall back to the equal-power
+    crossfade path here, so their score reflects only blend geometry/loudness,
+    not the vocal/instrumental split.
+    """
+    ctx = int(CONTEXT_SECONDS * sr)
+    e = int(t.exit_time * sr)
+    ov = int(t.overlap_seconds * sr)
+    b0 = int(t.entry_time * sr)
+
+    if t.style == "slam_cut":
+        # butt-joint: last 2 s of A's pre-exit material + first 2 s of B
+        # from entry
+        a_pre = audio_a[max(0, e - ctx):e]
+        b_post = audio_b[b0:b0 + ctx]
+        return np.concatenate([a_pre, b_post], axis=0)
+
+    if t.style == "echo_out":
+        a_pre = audio_a[max(0, e - ov - ctx):max(0, e - ov)]
+        tail = echo_tail(audio_a[max(0, e - ov):e], sr,
+                         delay_seconds=0.25, feedback=0.5)
+        head = audio_b[b0:b0 + len(tail)]
+        n = min(len(tail), len(head))
+        echo_region = tail[:n] * 0.7 + head[:n]
+        b_post = audio_b[b0 + n:b0 + n + ctx]
+        return np.concatenate([a_pre, echo_region, b_post], axis=0)
+
+    # blend styles (incl. stem styles, via crossfade fallback)
+    a_pre = audio_a[max(0, e - ctx):e]
+    head = audio_b[b0:b0 + int(ov * t.stretch_ratio) + sr]
+    head = time_stretch(head, sr, t.stretch_ratio)[:ov]
+    tail = audio_a[e:min(len(audio_a), e + ov)]
+    if t.style in ("acapella_in", "instrumental_in"):
+        # stem styles: crossfade fallback for scoring (no demucs here)
+        n = min(len(tail), len(head))
+        blended = equal_power_crossfade(tail[:n], head[:n])
+    else:
+        blended = _blend(tail, head, t.style)
+    b_post = audio_b[b0 + len(blended):b0 + len(blended) + ctx]
+    return np.concatenate([a_pre, blended, b_post], axis=0)
+
+
 def render_mix(plan: MixPlan, out_path: str, preview: bool = False) -> dict:
     """Execute a MixPlan. Returns the cue dict (also written next to
     out_path as <name>.cues.json). Streams to disk chunk by chunk."""

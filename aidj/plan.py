@@ -62,6 +62,62 @@ def order_tracks(tracks: list[TrackAnalysis]) -> list[int]:
     return order
 
 
+def _make_transition(a: TrackAnalysis, b: TrackAnalysis, i: int, j: int,
+                     style, bars: int, f: PairFeatures,
+                     play_start: float) -> tuple[Transition, float]:
+    """Build the Transition for outgoing track `a` (index i) -> incoming
+    track `b` (index j) given a chosen style/bars/PairFeatures and the
+    seconds into `a` where its playback began. Returns (transition,
+    play_start_next) where play_start_next is where `b`'s playback
+    effectively begins."""
+    exit_t = pick_exit(a)
+    body_start = pick_entry(b)   # B's post-intro downbeat
+    spb = 60.0 / a.tempo if a.tempo > 0 else 0.5  # beatless: assume 120 BPM
+    if style.name in CUT_STYLES:
+        entry_t = body_start
+        overlap = bars * 4 * spb
+        # echo region must exist in A before exit, and play_start must precede it
+        overlap = min(overlap, max(0.0, exit_t - play_start),
+                      max(0.0, b.duration - entry_t - 1.0))
+    elif style.name == "instrumental_in":
+        # Pre-exit overlap: B's instrumental slides in under A's last
+        # bars (before exit_t), so B's vocals/body arrive exactly at
+        # exit_t. Region is A's [exit_t-ov, exit_t] x B's [entry, entry+ov].
+        overlap = bars * 4 * spb
+        # the pre-exit region must exist in A after play_start
+        overlap = min(overlap, max(0.0, exit_t - play_start),
+                      max(0.0, b.duration - 1.0))
+        overlap = max(0.0, overlap)
+        entry_t = max(0.0, body_start - overlap)
+    else:
+        # Blend A's outro (material after exit_t) under B's intro (material
+        # before body_start), so B's body lands right as the blend ends.
+        outro_avail = max(0.0, a.duration - exit_t)
+        intro_avail = body_start
+        min_blend = 4 * spb  # never below 4 beats
+        overlap = bars * 4 * spb
+        overlap = min(overlap, outro_avail, max(intro_avail, min_blend),
+                      max(0.0, b.duration - 1.0))
+        overlap = max(0.0, overlap)
+        entry_t = max(0.0, body_start - overlap)
+    # safety: B's playback must not start past B's own exit point
+    overlap = min(overlap, max(0.0, pick_exit(b) - entry_t))
+    play_start_next = entry_t + overlap   # where track b's playback effectively begins
+    ratio = 1.0
+    if style.name in ("acapella_in", "instrumental_in") and f.bpm_stretch <= 1.25:
+        ratio = stretch_ratio(a.tempo, b.tempo)
+        ratio = max(1.0 / STEM_STRETCH_CAP, min(STEM_STRETCH_CAP, ratio))
+    elif style.beatmatched and f.bpm_ok:
+        ratio = stretch_ratio(a.tempo, b.tempo)
+        ratio = max(1.0 / STRETCH_CAP, min(STRETCH_CAP, ratio))
+    transition = Transition(
+        from_idx=i, to_idx=j, style=style.name,
+        exit_time=exit_t, entry_time=entry_t, length_bars=bars,
+        overlap_seconds=overlap, stretch_ratio=ratio,
+    )
+    return transition, play_start_next
+
+
 def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
                    vibe: str | None, seed: int = 0) -> MixPlan:
     rng = random.Random(seed)
@@ -81,51 +137,85 @@ def build_mix_plan(tracks: list[TrackAnalysis], keep_order: bool,
         )
         style = select_style(f, prev_style, vibe, rng)
         bars = rng.choice(style.bar_choices)
-        exit_t = pick_exit(a)
-        body_start = pick_entry(b)   # B's post-intro downbeat
-        spb = 60.0 / a.tempo if a.tempo > 0 else 0.5  # beatless: assume 120 BPM
-        if style.name in CUT_STYLES:
-            entry_t = body_start
-            overlap = bars * 4 * spb
-            # echo region must exist in A before exit, and play_start must precede it
-            overlap = min(overlap, max(0.0, exit_t - play_start),
-                          max(0.0, b.duration - entry_t - 1.0))
-        elif style.name == "instrumental_in":
-            # Pre-exit overlap: B's instrumental slides in under A's last
-            # bars (before exit_t), so B's vocals/body arrive exactly at
-            # exit_t. Region is A's [exit_t-ov, exit_t] x B's [entry, entry+ov].
-            overlap = bars * 4 * spb
-            # the pre-exit region must exist in A after play_start
-            overlap = min(overlap, max(0.0, exit_t - play_start),
-                          max(0.0, b.duration - 1.0))
-            overlap = max(0.0, overlap)
-            entry_t = max(0.0, body_start - overlap)
-        else:
-            # Blend A's outro (material after exit_t) under B's intro (material
-            # before body_start), so B's body lands right as the blend ends.
-            outro_avail = max(0.0, a.duration - exit_t)
-            intro_avail = body_start
-            min_blend = 4 * spb  # never below 4 beats
-            overlap = bars * 4 * spb
-            overlap = min(overlap, outro_avail, max(intro_avail, min_blend),
-                          max(0.0, b.duration - 1.0))
-            overlap = max(0.0, overlap)
-            entry_t = max(0.0, body_start - overlap)
-        # safety: B's playback must not start past B's own exit point
-        overlap = min(overlap, max(0.0, pick_exit(b) - entry_t))
-        play_start_next = entry_t + overlap   # where track b's playback effectively begins
-        ratio = 1.0
-        if style.name in ("acapella_in", "instrumental_in") and f.bpm_stretch <= 1.25:
-            ratio = stretch_ratio(a.tempo, b.tempo)
-            ratio = max(1.0 / STEM_STRETCH_CAP, min(STEM_STRETCH_CAP, ratio))
-        elif style.beatmatched and f.bpm_ok:
-            ratio = stretch_ratio(a.tempo, b.tempo)
-            ratio = max(1.0 / STRETCH_CAP, min(STRETCH_CAP, ratio))
-        plan.transitions.append(Transition(
-            from_idx=i, to_idx=j, style=style.name,
-            exit_time=exit_t, entry_time=entry_t, length_bars=bars,
-            overlap_seconds=overlap, stretch_ratio=ratio,
-        ))
+        transition, play_start_next = _make_transition(
+            a, b, i, j, style, bars, f, play_start)
+        plan.transitions.append(transition)
         prev_style = style.name
+        play_start = play_start_next
+    return plan
+
+
+def build_mix_plan_scored(tracks: list[TrackAnalysis], keep_order: bool,
+                          vibe: str | None, seed: int = 0,
+                          candidates: int = 3, load=None) -> MixPlan:
+    """Like build_mix_plan but per seam generates `candidates` distinct
+    style/bars draws, renders each overlap region via
+    aidj.render.render_transition_region using audio loaded by `load`
+    (path -> np.ndarray; defaults to aidj.render._load), scores each with
+    aidj.score.RATERS, and keeps the rank-average winner.
+
+    The no-repeat-style rule still applies vs. the PREVIOUS CHOSEN
+    transition only (not vs. other candidates in the same seam).
+    """
+    from aidj.render import render_transition_region, _load
+    from aidj.score import RATERS, rank_average
+
+    if load is None:
+        load = _load
+
+    rng = random.Random(seed)
+    order = list(range(len(tracks))) if keep_order else order_tracks(tracks)
+    plan = MixPlan(order=order, tracks=[t.path for t in tracks])
+
+    audio_cache: dict[str, object] = {}
+
+    def get_audio(path: str):
+        if path not in audio_cache:
+            audio_cache[path] = load(path)
+        return audio_cache[path]
+
+    prev_style: str | None = None
+    play_start = 0.0
+    for i, j in zip(order, order[1:]):
+        a, b = tracks[i], tracks[j]
+        f = PairFeatures(
+            bpm_ok=bpm_compatible(a.tempo, b.tempo),
+            camelot_dist=camelot_distance(a.camelot, b.camelot),
+            energy_out=a.seam_energy_tail(),
+            energy_in=b.seam_energy_head(),
+            bpm_stretch=bpm_ratio(a.tempo, b.tempo),
+        )
+
+        seen: set[tuple[str, int]] = set()
+        draws: list[tuple] = []
+        for _ in range(candidates):
+            style = select_style(f, prev_style, vibe, rng)
+            bars = rng.choice(style.bar_choices)
+            key = (style.name, bars)
+            if key in seen:
+                continue
+            seen.add(key)
+            draws.append((style, bars))
+
+        if len(draws) == 1:
+            style, bars = draws[0]
+            transition, play_start_next = _make_transition(
+                a, b, i, j, style, bars, f, play_start)
+        else:
+            audio_a = get_audio(a.path)
+            audio_b = get_audio(b.path)
+            cand_transitions = []
+            scores = []
+            for style, bars in draws:
+                transition, ps_next = _make_transition(
+                    a, b, i, j, style, bars, f, play_start)
+                region = render_transition_region(audio_a, audio_b, transition)
+                scores.append([rater(region) for rater in RATERS])
+                cand_transitions.append((transition, ps_next))
+            best = rank_average(scores)
+            transition, play_start_next = cand_transitions[best]
+
+        plan.transitions.append(transition)
+        prev_style = transition.style
         play_start = play_start_next
     return plan
